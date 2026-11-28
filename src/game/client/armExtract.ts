@@ -125,9 +125,13 @@ export function extractRigidPart(scene, meshName, boneNames) {
   // comprido da caixa que envolve a geometria — numa mão, isso é o sentido dos dedos.
   // Serve pra orientar a peça automaticamente depois, sem precisar chutar ângulo manual.
   out.computeBoundingBox();
-  const bb = out.boundingBox, size = new THREE.Vector3(); bb.getSize(size);
+  const bb = out.boundingBox;
   const center = new THREE.Vector3(); bb.getCenter(center);
-  const axis = size.x >= size.y && size.x >= size.z ? 'x' : size.y >= size.z ? 'y' : 'z';
+  // qual eixo tem o CENTRO da peça mais longe da origem (o osso) manda mais do que o eixo
+  // mais "largo" — numa mão de dedos abertos, a largura pode ser maior que o comprimento,
+  // mas o centro da peça ainda fica deslocado na direção dos dedos, não na da largura
+  const ax = Math.abs(center.x), ay = Math.abs(center.y), az = Math.abs(center.z);
+  const axis = ax >= ay && ax >= az ? 'x' : ay >= az ? 'y' : 'z';
   const pointAxis = new THREE.Vector3(axis === 'x' ? Math.sign(center.x) || 1 : 0, axis === 'y' ? Math.sign(center.y) || 1 : 0, axis === 'z' ? Math.sign(center.z) || 1 : 0);
 
   const mat = Array.isArray(mesh.material) ? mesh.material[0].clone() : mesh.material.clone();
