@@ -9,12 +9,6 @@ import * as THREE from 'three';
 import { buildWeapon, MAT, teamMat } from './models';
 import { getHandMesh } from './character';
 
-// Ajuste fino depois de ver no jogo de verdade: a mão extraída do boneco2 nasce com o
-// eixo "de fábrica" dela (o jeito que o osso da mão foi orientado no Prisma3D Pro), que
-// não necessariamente bate com a convenção usada aqui (eixo Y apontando no sentido do
-// braço). Se a mão aparecer torta/de lado/de cabeça pra baixo, gire aqui até alinhar —
-// não precisa mexer em mais nada.
-const HAND_ROT_FIX = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 0));
 const HAND_POS_FIX = 0; // deslocamento extra ao longo do braço (metros), se a mão nascer deslocada
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -38,7 +32,12 @@ export class ViewModel {
       const realHand = getHandMesh(side);
       const hand = realHand || new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.055, 0.1), MAT.glove);
       const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.05, 10), MAT.glove);
-      g.add(up, hand, wrist); this.root.add(g); return { g, up, hand, wrist, side, real: !!realHand };
+      // com a mão de verdade, tira o "braço-cilindro" procedural — do lado da mão de
+      // verdade ele só ficava parecendo um bonequinho de palito, melhor sumir com ele
+      if (realHand) { up.visible = false; wrist.visible = false; }
+      const pa = realHand && realHand.userData.pointAxis;
+      g.add(up, hand, wrist); this.root.add(g);
+      return { g, up, hand, wrist, side, real: !!realHand, pointAxis: pa ? new THREE.Vector3(pa[0], pa[1], pa[2]) : null };
     };
     this.armR = mkArm('right'); this.armL = mkArm('left');
     this.handsUpgraded = false;
@@ -63,8 +62,8 @@ export class ViewModel {
     if (this.handsUpgraded) return;
     const r = !this.armR.real && getHandMesh('right');
     const l = !this.armL.real && getHandMesh('left');
-    if (r) { this.armR.g.remove(this.armR.hand); this.armR.hand = r; this.armR.real = true; this.armR.g.add(r); }
-    if (l) { this.armL.g.remove(this.armL.hand); this.armL.hand = l; this.armL.real = true; this.armL.g.add(l); }
+    if (r) { this.armR.g.remove(this.armR.hand); this.armR.hand = r; this.armR.real = true; this.armR.g.add(r); this.armR.up.visible = false; this.armR.wrist.visible = false; this.armR.pointAxis = new THREE.Vector3(...r.userData.pointAxis); }
+    if (l) { this.armL.g.remove(this.armL.hand); this.armL.hand = l; this.armL.real = true; this.armL.g.add(l); this.armL.up.visible = false; this.armL.wrist.visible = false; this.armL.pointAxis = new THREE.Vector3(...l.userData.pointAxis); }
     if (this.armR.real && this.armL.real) this.handsUpgraded = true;
   }
 
@@ -220,8 +219,10 @@ export class ViewModel {
     arm.up.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d);
     arm.wrist.position.copy(to).addScaledVector(d, -0.03); arm.wrist.quaternion.copy(arm.up.quaternion);
     arm.hand.position.copy(to).addScaledVector(d, arm.real ? 0.02 + HAND_POS_FIX : 0.02);
-    arm.hand.quaternion.copy(arm.up.quaternion);
-    if (arm.real) arm.hand.quaternion.multiply(HAND_ROT_FIX);
+    // com a mão de verdade, gira pelo eixo que a própria geometria dela aponta (calculado
+    // na extração — ver armExtract.ts) em vez da convenção genérica do cilindro, já que o
+    // eixo "de fábrica" da mão não é necessariamente o mesmo
+    arm.hand.quaternion.setFromUnitVectors(arm.pointAxis || new THREE.Vector3(0, 1, 0), d);
     arm.up.matrixAutoUpdate = true;
   }
 }

@@ -121,6 +121,18 @@ export function extractRigidPart(scene, meshName, boneNames) {
   out.setIndex(newIndex);
   if (!newNorm.length) out.computeVertexNormals();
 
+  // acha pra que lado a peça "aponta" a partir da origem (o osso), olhando o eixo mais
+  // comprido da caixa que envolve a geometria — numa mão, isso é o sentido dos dedos.
+  // Serve pra orientar a peça automaticamente depois, sem precisar chutar ângulo manual.
+  out.computeBoundingBox();
+  const bb = out.boundingBox, size = new THREE.Vector3(); bb.getSize(size);
+  const center = new THREE.Vector3(); bb.getCenter(center);
+  const axis = size.x >= size.y && size.x >= size.z ? 'x' : size.y >= size.z ? 'y' : 'z';
+  const pointAxis = new THREE.Vector3(axis === 'x' ? Math.sign(center.x) || 1 : 0, axis === 'y' ? Math.sign(center.y) || 1 : 0, axis === 'z' ? Math.sign(center.z) || 1 : 0);
+
   const mat = Array.isArray(mesh.material) ? mesh.material[0].clone() : mesh.material.clone();
-  return new THREE.Mesh(out, mat);
+  const result = new THREE.Mesh(out, mat);
+  // array simples (não um THREE.Vector3) pra sobreviver inteiro a um .clone() depois
+  result.userData.pointAxis = [pointAxis.x, pointAxis.y, pointAxis.z];
+  return result;
 }
